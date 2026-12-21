@@ -40,7 +40,7 @@ Algunas decisiones:
 2. **Descargar y arrancar.**
    ```
    cd $HOME
-   git clone https://github.com/Naachoooo/calendario.git
+   git clone https://github.com/NachoNuevalos/calendario.git
    cd calendario
    node server.js
    ```

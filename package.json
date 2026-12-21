@@ -1,0 +1,9 @@
+{
+  "name": "calendario-upv",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Calendario personal: PoliformaT + correo UPV + lo que le dices a Claude",
+  "scripts": { "start": "node server.js", "test": "node --test test/semanal.test.js test/ntfy.test.js test/autohecho.test.js test/comentarios.test.js test/borrados.test.js test/mcp.test.js test/instalable.test.js test/tema.test.js test/criterios.test.js test/notas.test.js test/avisos.test.js test/vacio.test.js test/origen.test.js" },
+  "engines": { "node": ">=18" }
+}

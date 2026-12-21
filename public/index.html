@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calendario UPV</title>
+<!-- app en la pantalla de inicio del iPhone -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calendario">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<script>
+// Tema: va aquí, y no en app.js, para decidirlo antes de pintar. El oscuro de style.css cuelga de la clase .dark.
+// sin localStorage (bloqueado por el navegador) la app sigue funcionando, solo que no recuerda nada
+try { localStorage.getItem('theme'); } catch { Object.defineProperty(window, 'localStorage', { value: { getItem: () => null, setItem() {}, removeItem() {} } }); }
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function setTheme(mode) {
+  const root = document.documentElement;
+  root.dataset.mode = ['light', 'dark'].includes(mode) ? mode : 'auto';
+  const dark = mode === 'dark' || (root.dataset.mode === 'auto' && systemDark.matches);
+  root.classList.toggle('dark', dark);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1d1c1a' : '#ffffff';
+}
+setTheme(localStorage.getItem('theme'));
+systemDark.addEventListener('change', () => setTheme(document.documentElement.dataset.mode));
+</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10.5h16"/></svg></span>Calendario UPV</div>
+  <button id="theme" class="icon ghost" aria-label="Tema"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="m-auto"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></g><g class="m-light"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="m-dark" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+  <nav id="nav-pages" class="nav-pages" aria-label="Páginas"><a href="/" aria-current="page">Calendario</a><a href="/notas.html">Notas</a></nav>
+  <nav class="month-nav">
+    <button id="prev" class="icon ghost" aria-label="Mes anterior"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <h1 id="month-label" aria-live="polite"></h1>
+    <button id="next" class="icon ghost" aria-label="Mes siguiente"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button id="today" class="ghost">Hoy</button>
+  </nav>
+  <div class="actions">
+    <button id="open-ark" class="ghost"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>ARK <span id="ark-badge" class="badge" hidden></span></button>
+    <button id="open-connections" class="ghost">Conexiones <span id="conn-badge" class="badge" hidden></span></button>
+    <button id="open-add" class="primary"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Añadir</button>
+  </div>
+  <div id="offline" class="prompt" role="alert" hidden><p>No llego a la app: comprueba que el PC está encendido y, si entras desde fuera, que Tailscale está activo.</p></div>
+</header>
+
+<div id="prompts" class="prompts"></div>
+
+<main class="layout">
+  <section class="calendar">
+    <div class="filters" id="filters"></div>
+    <div class="weekdays"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+    <div class="grid-wrap"><div class="grid" id="grid"></div></div>
+  </section>
+  <aside class="agenda">
+    <h2>Próximos 14 días</h2>
+    <ol id="upcoming"></ol>
+  </aside>
+</main>
+
+<!-- detalle -->
+<dialog id="detail" class="sheet">
+  <form method="dialog" class="sheet-body" id="detail-body"></form>
+</dialog>
+
+<!-- detalle de un día -->
+<dialog id="day" class="sheet">
+  <form method="dialog" class="sheet-body">
+    <div class="day-head"><h2 id="day-title"></h2><span id="day-count" class="day-count"></span></div>
+    <div class="tabs" role="tablist" aria-label="Vista del día">
+      <button type="button" role="tab" id="tab-plan" aria-controls="day-plan" aria-selected="true">Estudio</button>
+      <button type="button" role="tab" id="tab-clases" aria-controls="day-list" aria-selected="false" tabindex="-1">Clases y exámenes</button>
+      <button type="button" role="tab" id="tab-todo" aria-controls="day-all" aria-selected="false" tabindex="-1">Todo</button>
+    </div>
+    <div id="day-plan" class="plan" role="tabpanel" aria-labelledby="tab-plan">
+      <div class="plan-bar"><span id="plan-summary"></span><button type="button" class="ghost small" id="open-plan-settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes del plan</button></div>
+      <ol id="day-plan-list" class="day-list"></ol>
+    </div>
+    <ol id="day-list" class="day-list" role="tabpanel" aria-labelledby="tab-clases" tabindex="0" hidden></ol>
+    <ol id="day-all" class="day-list" role="tabpanel" aria-labelledby="tab-todo" tabindex="0" hidden></ol>
+    <footer><button type="button" class="ghost" data-add-day><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Añadir</button><button class="primary">Cerrar</button></footer>
+  </form>
+</dialog>
+
+<!-- ajustes del plan de estudio (se guardan en data/config.json) -->
+<dialog id="plan-settings" class="sheet">
+  <form class="sheet-body" id="plan-form">
+    <h2>Ajustes del plan de estudio</h2>
+    <div class="row">
+      <label>Empiezo a estudiar<input name="start" type="time" required></label>
+      <label>Termino<input name="end" type="time" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="lunch">Pausa para comer</label>
+    <div class="row">
+      <label>Desde<input name="lunchStart" type="time" required></label>
+      <label>Hasta<input name="lunchEnd" type="time" required></label>
+    </div>
+    <div class="row">
+      <label>Bloque máximo (min)<input name="block" type="number" min="15" max="240" step="5" required></label>
+      <label>Días hacia delante<input name="days" type="number" min="1" max="60" required></label>
+    </div>
+    <fieldset>
+      <legend>Qué cuenta y cuánto pesa</legend>
+      <div id="plan-types" class="plan-types"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Asignaturas que entran en el plan</legend>
+      <div id="plan-subjects" class="plan-subjects"></div>
+    </fieldset>
+    <p id="plan-msg" class="msg" role="alert"></p>
+    <footer><button type="button" class="ghost" data-close>Cancelar</button><button class="primary">Guardar</button></footer>
+  </form>
+</dialog>
+
+<!-- añadir / editar -->
+<dialog id="editor" class="sheet">
+  <form class="sheet-body" id="editor-form">
+    <h2 id="editor-title">Nuevo evento</h2>
+    <label>Título<input name="title" required placeholder="Examen parcial Álgebra"></label>
+    <div class="row">
+      <label>Tipo
+        <select name="type">
+          <option value="examen">Examen</option><option value="entrega">Entrega</option>
+          <option value="tarea">Tarea</option><option value="convocatoria">Convocatoria</option>
+          <option value="clase">Clase</option><option value="personal">Personal</option>
+          <option value="estudio">Estudio</option>
+        </select>
+      </label>
+      <label>Asignatura<input name="subject" placeholder="ALG"></label>
+    </div>
+    <div class="row">
+      <label>Fecha<input name="date" type="date" required></label>
+      <label>Hora <small>(vacío = todo el día)</small><input name="time" type="time"></label>
+    </div>
+    <label>Lugar<input name="location" placeholder="Aula 1G 2.3"></label>
+    <label>Enlace a la convocatoria oficial<input name="url" type="url" placeholder="https://…"></label>
+    <label>Notas<textarea name="notes" rows="3"></textarea></label>
+    <footer><button type="button" class="ghost" data-close>Cancelar</button><button class="primary">Guardar</button></footer>
+  </form>
+</dialog>
+
+<!-- ARK: recordatorios (to-dos). Los controles de editar llevan data-action para que la copia web de solo lectura los oculte -->
+<dialog id="ark" class="sheet" aria-labelledby="ark-title">
+  <div class="sheet-body">
+    <div class="day-head"><h2 id="ark-title">ARK</h2><span id="ark-count" class="day-count"></span></div>
+    <form id="ark-form" class="ark-form" data-action="ark-form">
+      <div class="row tight">
+        <input name="title" required placeholder="Nuevo recordatorio…" aria-label="Título del recordatorio" autocomplete="off">
+        <button class="primary" data-action="ark-add">Añadir</button>
+      </div>
+      <div class="row">
+        <label>Fecha (opcional)<input name="date" type="date"></label>
+        <label>Hora (opcional)<input name="time" type="time"></label>
+      </div>
+      <fieldset class="ark-repeat"><legend>Repetir cada semana (la fecha, si la pones, es desde cuándo)</legend>
+        <div class="days"><label title="lunes"><input type="checkbox" name="repeat" value="1" aria-label="lunes"><span>L</span></label><label title="martes"><input type="checkbox" name="repeat" value="2" aria-label="martes"><span>M</span></label><label title="miércoles"><input type="checkbox" name="repeat" value="3" aria-label="miércoles"><span>X</span></label><label title="jueves"><input type="checkbox" name="repeat" value="4" aria-label="jueves"><span>J</span></label><label title="viernes"><input type="checkbox" name="repeat" value="5" aria-label="viernes"><span>V</span></label><label title="sábado"><input type="checkbox" name="repeat" value="6" aria-label="sábado"><span>S</span></label><label title="domingo"><input type="checkbox" name="repeat" value="0" aria-label="domingo"><span>D</span></label></div>
+      </fieldset>
+      <label>Notas<textarea name="notes" rows="2"></textarea></label>
+      <p class="ark-editing" hidden>Editando recordatorio · <button type="button" class="ghost small" data-action="ark-cancel">Cancelar</button></p>
+    </form>
+    <ol id="ark-list" class="ark-list"></ol>
+    <details id="ark-done" class="ark-done" hidden><summary></summary><ol id="ark-done-list" class="ark-list"></ol></details>
+    <footer><button type="button" class="primary" data-close>Cerrar</button></footer>
+  </div>
+</dialog>
+
+<!-- conexiones -->
+<dialog id="connections" class="sheet">
+  <form method="dialog" class="sheet-body">
+    <h2>Conexiones</h2>
+
+    <section class="conn">
+      <h3>PoliformaT <span id="pf-state" class="pill"></span></h3>
+      <p>Trae entregas, tareas y exámenes que los profesores publican en el Calendario de PoliformaT.</p>
+      <ol class="steps">
+        <li>Entra en <a href="https://poliformat.upv.es" target="_blank" rel="noopener">poliformat.upv.es</a> → tu <b>Espacio personal</b> → herramienta <b>Calendario</b>.</li>
+        <li>Pulsa <b>Suscribirse</b> / <b>Exportar</b> (iCal) y genera la URL privada.</li>
+        <li>Pégala aquí. Se sincroniza ahora y cada 6 horas.</li>
+      </ol>
+      <div class="row tight">
+        <input id="pf-url" type="url" placeholder="https://poliformat.upv.es/access/calendar/…ics">
+        <button type="button" id="pf-save" class="primary">Conectar</button>
+      </div>
+      <button type="button" id="pf-sync" class="ghost">Sincronizar ahora</button>
+      <p id="pf-msg" class="msg"></p>
+    </section>
+
+    <section class="conn" id="upv-feeds">
+      <h3>Calendarios oficiales UPV</h3>
+      <p>Exámenes oficiales y horario de clases desde tu Intranet UPV (iCal privado). Se sincronizan al arrancar y cada 6 horas.
+        Los enlaces son privados: solo se guardan en <code>data/config.json</code> y aquí se muestran ocultos.</p>
+      <div class="feed" data-src="upv-examenes">
+        <h4>Exámenes <span class="pill"></span></h4>
+        <p class="hint">Enlace: <code class="masked">—</code></p>
+        <div class="row tight">
+          <input type="password" autocomplete="off" placeholder="URL iCal de exámenes (https://www.upv.es/ical/…)">
+          <button type="button" class="primary" data-feed="upv-examenes" data-act="save">Guardar</button>
+        </div>
+        <button type="button" class="ghost" data-feed="upv-examenes" data-act="sync">Sincronizar ahora</button>
+        <p class="msg"></p>
+      </div>
+      <div class="feed" data-src="upv-clases">
+        <h4>Horario de clases <span class="pill"></span></h4>
+        <p class="hint">Enlace: <code class="masked">—</code> · Las clases no salen en el mes: pulsa un día para ver su horario completo.</p>
+        <div class="row tight">
+          <input type="password" autocomplete="off" placeholder="URL iCal del horario (https://www.upv.es/ical/…)">
+          <button type="button" class="primary" data-feed="upv-clases" data-act="save">Guardar</button>
+        </div>
+        <button type="button" class="ghost" data-feed="upv-clases" data-act="sync">Sincronizar ahora</button>
+        <p class="msg"></p>
+      </div>
+    </section>
+
+    <section class="conn">
+      <h3>Mi grupo</h3>
+      <p>Solo se muestran los eventos de PoliformaT de tu grupo o comunes a todos (los de otros grupos, p. ej. "Grupo 3F1" o "3G-L2", se ocultan). Lo que añades a mano y los calendarios oficiales UPV nunca se filtran.</p>
+      <div class="row tight">
+        <input id="group" placeholder="2C1" maxlength="3" style="text-transform:uppercase">
+        <button type="button" id="group-save" class="primary">Guardar</button>
+      </div>
+      <p id="group-msg" class="msg"></p>
+    </section>
+
+    <section class="conn">
+      <h3>Correo UPV (Outlook / Microsoft 365) <span id="ol-state" class="pill"></span></h3>
+      <p>Revisa el correo buscando convocatorias, cambios de aula o fechas de examen que solo llegan por email,
+        y las añade con enlace al correo y al PDF oficial.</p>
+      <p class="hint">Esto lo hace Claude con tu permiso: dile <code>revisa mi correo de la UPV</code>.
+        Es opcional y necesita un Gmail al que reenvíes el correo de la UPV: los pasos están en <code>docs/opcional.md</code>.</p>
+    </section>
+
+    <section class="conn">
+      <h3>Ver en Outlook / móvil</h3>
+      <p>Descarga <a href="/calendario.ics">calendario.ics</a> e impórtalo en Outlook o Google Calendar.</p>
+    </section>
+    <footer><button class="ghost">Cerrar</button></footer>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" popover="manual"></div>
+<script src="/app.js"></script>
+</body>
+</html>

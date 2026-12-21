@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notas · Calendario UPV</title>
+<!-- app en la pantalla de inicio del iPhone -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calendario">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<script>
+// Tema: va aquí, y no en app.js, para decidirlo antes de pintar. El oscuro de style.css cuelga de la clase .dark.
+// sin localStorage (bloqueado por el navegador) la app sigue funcionando, solo que no recuerda nada
+try { localStorage.getItem('theme'); } catch { Object.defineProperty(window, 'localStorage', { value: { getItem: () => null, setItem() {}, removeItem() {} } }); }
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function setTheme(mode) {
+  const root = document.documentElement;
+  root.dataset.mode = ['light', 'dark'].includes(mode) ? mode : 'auto';
+  const dark = mode === 'dark' || (root.dataset.mode === 'auto' && systemDark.matches);
+  root.classList.toggle('dark', dark);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1d1c1a' : '#ffffff';
+}
+setTheme(localStorage.getItem('theme'));
+systemDark.addEventListener('change', () => setTheme(document.documentElement.dataset.mode));
+</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10.5h16"/></svg></span>Calendario UPV</div>
+  <button id="theme" class="icon ghost" aria-label="Tema"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="m-auto"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></g><g class="m-light"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="m-dark" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+  <nav id="nav-pages" class="nav-pages" aria-label="Páginas"><a href="/">Calendario</a><a href="/notas.html" aria-current="page">Notas</a></nav>
+  <div id="aviso" class="prompt" role="alert" hidden><p></p><button id="reintentar">Reintentar</button></div>
+</header>
+
+<main class="notas-page">
+  <h1>Notas</h1>
+  <p class="hint">Escribe las que tengas; lo vacío cuenta como pendiente. Marca «Supuesta» para probar una nota que aún no tienes.</p>
+  <div id="notas" class="notas"></div>
+</main>
+
+<div id="toast" class="toast" role="status" popover="manual"></div>
+<script src="/criterios.js"></script>
+<script src="/notas.js"></script>
+</body>
+</html>
